@@ -100,4 +100,83 @@ public class Arena2DModelImpl implements Arena2DModel {
             return agentPoses.get(agent).getPosition();
         }
     }
+
+    @Override
+    public Orientation getAgentDirection(String agent) {
+        synchronized (agentPoses) {
+            ensureAgentExists(agent);
+            return agentPoses.get(agent).getOrientation();
+        }
+    }
+
+    private void setAgentPosition(String agent, Vector2D position) {
+        synchronized (agentPoses) {
+            Pose currentPose = agentPoses.get(agent);
+            agentPoses.put(agent, new Pose(position, currentPose.getOrientation()));
+        }
+    }
+
+    private void setAgentDirection(String agent, Orientation orientation) {
+        synchronized (agentPoses) {
+            Pose currentPose = agentPoses.get(agent);
+            agentPoses.put(agent, new Pose(currentPose.getPosition(), orientation));
+        }
+    }
+
+    @Override
+    public Optional<String> getAgentByPosition(Vector2D position) {
+        synchronized (agentPoses) {
+            return agentPoses.entrySet().stream()
+                    .filter(it -> it.getValue().getPosition().equals(position))
+                    .map(Map.Entry::getKey)
+                    .findFirst();
+        }
+    }
+
+    @Override
+    public boolean setAgentPose(String agent, int x, int y, Orientation orientation) {
+        synchronized (agentPoses) {
+            if (containsAgent(agent)) {
+                setAgentDirection(agent, orientation);
+                if (isPositionInside(x, y)) {
+                    Vector2D position = Vector2D.of(x, y);
+                    if (!getAgentByPosition(position).isPresent()) {
+                        setAgentPosition(agent, position);
+                        return true;
+                    }
+                }
+                return false;
+            }
+            agentPoses.put(agent, new Pose(Vector2D.of(x, y), orientation));
+            return true;
+        }
+    }
+
+    @Override
+    public boolean areAgentsNeighbours(String agent, String neighbour) {
+        if (!containsAgent(agent) || !containsAgent(neighbour)) return false;
+        Vector2D agentPosition = getAgentPosition(agent);
+        Vector2D neighbourPosition = getAgentPosition(neighbour);
+        return neighbourhoodFunction.apply(agentPosition, neighbourPosition);
+    }
+
+    @Override
+    public int getActionDelayMillis() {
+        return actionDelayMillis;
+    }
+
+    @Override
+    public void setActionDelayMillis(int delayMillis) {
+        this.actionDelayMillis = Math.max(Math.min(3000, delayMillis), 16);
+    }
+
+    @Override
+    public double getSlideProbability() {
+        return slideProbability;
+    }
+
+    @Override
+    public void setSlideProbability(double slideProbability) {
+        this.slideProbability = Math.max(Math.min(1d, slideProbability), 0d);
+    }
 }
