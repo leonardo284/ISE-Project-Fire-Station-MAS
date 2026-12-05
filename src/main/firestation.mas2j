@@ -1,0 +1,15 @@
+MAS fire_station {
+
+    infrastructure: Centralised
+
+    environment: env.Arena2DEnvironment(10, 10)
+
+    agents:
+        dispatcher dispatcher;
+        firefighter firefighter;
+        firefighter2 firefighter;
+        civilian civilian #3;
+
+    aslSourcePath:
+        "src/main/asl";
+}
