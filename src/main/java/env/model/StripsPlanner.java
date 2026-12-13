@@ -1,4 +1,4 @@
-package env;
+package env.model;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -24,6 +24,7 @@ public final class StripsPlanner {
         private final int toX;
         private final int toY;
 
+        /** Creates a move action between two grid coordinates. */
         public Move(int fromX, int fromY, int toX, int toY) {
             this.fromX = fromX;
             this.fromY = fromY;
@@ -31,22 +32,27 @@ public final class StripsPlanner {
             this.toY = toY;
         }
 
+        /** Returns the move's starting horizontal coordinate. */
         public int getFromX() {
             return fromX;
         }
 
+        /** Returns the move's starting vertical coordinate. */
         public int getFromY() {
             return fromY;
         }
 
+        /** Returns the move's destination horizontal coordinate. */
         public int getToX() {
             return toX;
         }
 
+        /** Returns the move's destination vertical coordinate. */
         public int getToY() {
             return toY;
         }
 
+        /** Formats the move in the planner's action notation. */
         @Override
         public String toString() {
             return "move(" + fromX + "," + fromY + "," + toX + "," + toY + ")";
@@ -54,6 +60,7 @@ public final class StripsPlanner {
     }
 
     public static final class Refill implements Action {
+        /** Formats the refill in the planner's action notation. */
         @Override
         public String toString() {
             return "refill";
@@ -64,19 +71,23 @@ public final class StripsPlanner {
         private final int x;
         private final int y;
 
+        /** Creates an extinguish action targeting the specified cell. */
         public Extinguish(int x, int y) {
             this.x = x;
             this.y = y;
         }
 
+        /** Returns the target fire's horizontal coordinate. */
         public int getX() {
             return x;
         }
 
+        /** Returns the target fire's vertical coordinate. */
         public int getY() {
             return y;
         }
 
+        /** Formats the extinguish action in the planner's action notation. */
         @Override
         public String toString() {
             return "extinguish(" + x + "," + y + ")";
@@ -89,6 +100,7 @@ public final class StripsPlanner {
         private final int water;
         private final boolean firePresent;
 
+        /** Creates a search state from position, water, and fire status. */
         private State(int x, int y, int water, boolean firePresent) {
             this.x = x;
             this.y = y;
@@ -96,6 +108,7 @@ public final class StripsPlanner {
             this.firePresent = firePresent;
         }
 
+        /** Compares search states by all planning-relevant fields. */
         @Override
         public boolean equals(Object other) {
             if (this == other) {
@@ -109,6 +122,7 @@ public final class StripsPlanner {
                     && firePresent == state.firePresent;
         }
 
+        /** Computes a hash consistent with the search-state equality definition. */
         @Override
         public int hashCode() {
             int result = x;
@@ -130,6 +144,7 @@ public final class StripsPlanner {
         private final int waterPerExtinguish;
         private final Set<Vector2D> blocked;
 
+        /** Stores the goal, grid, water, and occupancy constraints for planning. */
         private Problem(int fireX, int fireY, int baseX, int baseY, int width, int height,
                         int waterCapacity, int waterPerExtinguish, Set<Vector2D> blocked) {
             this.fireX = fireX;
@@ -149,6 +164,7 @@ public final class StripsPlanner {
         private final SearchNode previous;
         private final Action action;
 
+        /** Links a search state to the action and node that reached it. */
         private SearchNode(State state, SearchNode previous, Action action) {
             this.state = state;
             this.previous = previous;
@@ -162,6 +178,7 @@ public final class StripsPlanner {
         private final Set<String> addList;
         private final Set<String> deleteList;
 
+        /** Stores the STRIPS facts and effects associated with an operator. */
         private Operator(String name, String[] preconditions, String[] addList, String[] deleteList) {
             this.name = name;
             this.preconditions = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(preconditions)));
@@ -169,12 +186,15 @@ public final class StripsPlanner {
             this.deleteList = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(deleteList)));
         }
 
+        /** Checks whether all operator preconditions hold in the current state. */
         private boolean applicable(State state, Problem problem) {
             return factsTrue(state, problem).containsAll(preconditions);
         }
 
+        /** Returns the facts true for this operator in the given state. */
         protected abstract Set<String> factsTrue(State state, Problem problem);
 
+        /** Applies this operator's effects after checking its preconditions. */
         private State apply(State state, Problem problem) {
             if (!applicable(state, problem)) {
                 throw new IllegalStateException("Operator is not applicable: " + name);
@@ -182,8 +202,10 @@ public final class StripsPlanner {
             return applyEffects(state, problem);
         }
 
+        /** Produces the state resulting from this operator's effects. */
         protected abstract State applyEffects(State state, Problem problem);
 
+        /** Converts the state transition into an executable planner action. */
         protected abstract Action toAction(State before, State after);
     }
 
@@ -195,6 +217,7 @@ public final class StripsPlanner {
         private final int toX;
         private final int toY;
 
+        /** Creates a move operator with the requested destination coordinates. */
         private MoveOperator(int toX, int toY) {
             super("move", new String[]{"at_current", "destination_inside", "destination_unoccupied", "adjacent"},
                     new String[]{"at_destination"}, new String[]{"at_current"});
@@ -202,6 +225,7 @@ public final class StripsPlanner {
             this.toY = toY;
         }
 
+        /** Determines the move operator's preconditions from the current state. */
         @Override
         protected Set<String> factsTrue(State state, Problem problem) {
             Set<String> facts = new HashSet<>();
@@ -221,11 +245,13 @@ public final class StripsPlanner {
             return facts;
         }
 
+        /** Applies the move by updating the state coordinates. */
         @Override
         protected State applyEffects(State state, Problem problem) {
             return new State(toX, toY, state.water, state.firePresent);
         }
 
+        /** Creates the executable move corresponding to this transition. */
         @Override
         protected Action toAction(State before, State after) {
             return new Move(before.x, before.y, after.x, after.y);
@@ -237,11 +263,13 @@ public final class StripsPlanner {
      * Effects: water becomes capacity; position and fire state are unchanged.
      */
     private static final class RefillOperator extends Operator {
+        /** Creates a refill operator requiring the agent to be at base. */
         private RefillOperator() {
             super("refill", new String[]{"at_base", "water_below_capacity"},
                     new String[]{"water_at_capacity"}, new String[]{"water_below_capacity"});
         }
 
+        /** Determines whether refilling is possible in the current state. */
         @Override
         protected Set<String> factsTrue(State state, Problem problem) {
             Set<String> facts = new HashSet<>();
@@ -254,11 +282,13 @@ public final class StripsPlanner {
             return facts;
         }
 
+        /** Fills the water tank while preserving position and fire status. */
         @Override
         protected State applyEffects(State state, Problem problem) {
             return new State(state.x, state.y, problem.waterCapacity, state.firePresent);
         }
 
+        /** Creates the executable refill action for this transition. */
         @Override
         protected Action toAction(State before, State after) {
             return new Refill();
@@ -274,6 +304,7 @@ public final class StripsPlanner {
         private final int fireX;
         private final int fireY;
 
+        /** Creates an operator targeting the specified fire. */
         private ExtinguishOperator(int fireX, int fireY) {
             super("extinguish", new String[]{"at_fire", "fire_present", "water_sufficient"},
                     new String[]{"fire_extinguished"}, new String[]{"fire_present"});
@@ -281,6 +312,7 @@ public final class StripsPlanner {
             this.fireY = fireY;
         }
 
+        /** Determines whether the target fire can be extinguished now. */
         @Override
         protected Set<String> factsTrue(State state, Problem problem) {
             Set<String> facts = new HashSet<>();
@@ -296,17 +328,20 @@ public final class StripsPlanner {
             return facts;
         }
 
+        /** Removes the fire and subtracts the required water from the state. */
         @Override
         protected State applyEffects(State state, Problem problem) {
             return new State(state.x, state.y, state.water - problem.waterPerExtinguish, false);
         }
 
+        /** Creates the executable extinguish action for this transition. */
         @Override
         protected Action toAction(State before, State after) {
             return new Extinguish(fireX, fireY);
         }
     }
 
+    /** Searches for a legal move, refill, and extinguish sequence for one fire. */
     public Optional<List<Action>> plan(
             int startX,
             int startY,
@@ -362,6 +397,7 @@ public final class StripsPlanner {
         return Optional.empty();
     }
 
+    /** Creates the possible movement, refill, and extinguish operators. */
     private static List<Operator> applicableOperators(State state, Problem problem) {
         List<Operator> operators = new ArrayList<>();
         for (Orientation direction : Orientation.values()) {
@@ -373,6 +409,7 @@ public final class StripsPlanner {
         return operators;
     }
 
+    /** Reconstructs the ordered action list by following predecessor nodes. */
     private static List<Action> reconstructPlan(SearchNode goal) {
         List<Action> actions = new ArrayList<>();
         for (SearchNode node = goal; node.previous != null; node = node.previous) {
@@ -382,6 +419,7 @@ public final class StripsPlanner {
         return actions;
     }
 
+    /** Checks whether a coordinate lies inside the planner's grid bounds. */
     private static boolean inside(int x, int y, int width, int height) {
         return x >= 0 && x < width && y >= 0 && y < height;
     }

@@ -1,4 +1,4 @@
-package env;
+package env.model;
 
 import java.util.Random;
 
@@ -17,6 +17,7 @@ public enum Direction {
 
     private static final Random RAND = new Random();
 
+    /** Selects a random cardinal direction. */
     public static Direction random() {
         return values()[RAND.nextInt(4) * 2];
     }

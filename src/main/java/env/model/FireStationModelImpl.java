@@ -1,4 +1,4 @@
-package env;
+package env.model;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -19,13 +19,15 @@ public class FireStationModelImpl extends Arena2DModelImpl {
     private final Map<Vector2D, Long> fireCreationTimes = new LinkedHashMap<>();
     private final Set<Vector2D> reservedFires = new LinkedHashSet<>();
     private final Map<String, Integer> waterLevels = new LinkedHashMap<>();
-    private final Vector2D stationPosition = Vector2D.of(0, 0); // Caserma fissa
+    private final Vector2D stationPosition = Vector2D.of(0, 0);
     private int nextFireNumber = 1;
 
+    /** Creates a fire-station model with the specified grid dimensions. */
     public FireStationModelImpl(int width, int height) {
         super(width, height);
     }
 
+    /** Adds a fire at a valid, unoccupied, non-station position. */
     public synchronized boolean addFire(Vector2D pos) {
         if (pos != null
                 && isPositionInside(pos.getX(), pos.getY())
@@ -41,6 +43,7 @@ public class FireStationModelImpl extends Arena2DModelImpl {
         return false;
     }
 
+    /** Prevents civilians from entering fire or station cells. */
     @Override
     public synchronized boolean setAgentPose(String agent, int x, int y, Orientation orientation) {
         if (isPositionInside(x, y)) {
@@ -53,6 +56,7 @@ public class FireStationModelImpl extends Arena2DModelImpl {
         return super.setAgentPose(agent, x, y, orientation);
     }
 
+    /** Moves an agent according to its relative direction. */
     @Override
     public synchronized boolean moveAgent(String agent, int stepSize, Direction direction) {
         Orientation newOrientation = getAgentDirection(agent).rotate(direction);
@@ -60,12 +64,14 @@ public class FireStationModelImpl extends Arena2DModelImpl {
         return setAgentPose(agent, destination.getX(), destination.getY(), newOrientation);
     }
 
+    /** Removes a fire and clears its reservation and creation time. */
     public synchronized boolean removeFire(Vector2D pos) {
         reservedFires.remove(pos);
         fireCreationTimes.remove(pos);
         return fires.remove(pos) != null;
     }
 
+    /** Extinguishes the fire beneath an agent if enough water is available. */
     public synchronized boolean extinguishFire(String agent) {
         Vector2D position = getAgentPosition(agent);
         int waterLevel = getWaterLevel(agent);
@@ -77,10 +83,12 @@ public class FireStationModelImpl extends Arena2DModelImpl {
         return true;
     }
 
+    /** Returns an agent's water level, initializing it to full capacity. */
     public synchronized int getWaterLevel(String agent) {
         return waterLevels.computeIfAbsent(agent, ignored -> WATER_CAPACITY);
     }
 
+    /** Refills an agent's tank when it occupies a station cell. */
     public synchronized boolean refillWater(String agent) {
         if (!isStationPosition(getAgentPosition(agent))) {
             return false;
@@ -89,16 +97,19 @@ public class FireStationModelImpl extends Arena2DModelImpl {
         return true;
     }
 
+    /** Returns an immutable snapshot of all active fire positions. */
     public synchronized Set<Vector2D> getFires() {
         return Collections.unmodifiableSet(new LinkedHashSet<>(fires.keySet()));
     }
 
+    /** Returns an immutable snapshot of fires that are not reserved. */
     public synchronized Set<Vector2D> getUnreservedFires() {
         Set<Vector2D> unreserved = new LinkedHashSet<>(fires.keySet());
         unreserved.removeAll(reservedFires);
         return Collections.unmodifiableSet(unreserved);
     }
 
+    /** Calculates a fire's priority from its age. */
     public synchronized double getFirePriority(Vector2D fire) {
         if (!fires.containsKey(fire)) {
             throw new IllegalArgumentException("No fire at position " + fire);
@@ -108,6 +119,7 @@ public class FireStationModelImpl extends Arena2DModelImpl {
         return 1.0 + ageMillis / 1000.0;
     }
 
+    /** Scores a fire using its priority, distance, and the agent's water level. */
     public synchronized double getFireDispatchScore(String agent, Vector2D fire) {
         Vector2D agentPosition = getAgentPosition(agent);
         long deltaX = (long) fire.getX() - agentPosition.getX();
@@ -117,6 +129,7 @@ public class FireStationModelImpl extends Arena2DModelImpl {
         return getFirePriority(fire) * waterFactor / (distance + 1.0);
     }
 
+    /** Returns the assigned number of a fire. */
     public synchronized int getFireNumber(Vector2D pos) {
         Integer number = fires.get(pos);
         if (number == null) {
@@ -125,14 +138,17 @@ public class FireStationModelImpl extends Arena2DModelImpl {
         return number;
     }
 
+    /** Reserves an existing fire if no agent has already reserved it. */
     public synchronized boolean reserveFire(Vector2D pos) {
         return fires.containsKey(pos) && reservedFires.add(pos);
     }
 
+    /** Releases a reservation, treating absent fires and reservations as success. */
     public synchronized boolean releaseFire(Vector2D pos) {
         return !fires.containsKey(pos) || !reservedFires.contains(pos) || reservedFires.remove(pos);
     }
 
+    /** Finds the nearest unreserved fire, prioritizing sufficiently old fires. */
     public synchronized Optional<Vector2D> getNearestUnreservedFire(String agent) {
         Vector2D agentPosition = getAgentPosition(agent);
         long now = System.currentTimeMillis();
@@ -172,6 +188,7 @@ public class FireStationModelImpl extends Arena2DModelImpl {
         return Optional.ofNullable(nearest);
     }
 
+    /** Finds the highest-priority unreserved fire for station dispatch. */
     public synchronized Optional<Vector2D> getHighestPriorityUnreservedFire() {
         long now = System.currentTimeMillis();
         Vector2D oldestWaiting = null;
@@ -212,10 +229,12 @@ public class FireStationModelImpl extends Arena2DModelImpl {
         return Optional.ofNullable(nearest);
     }
 
+    /** Returns the fixed station position. */
     public Vector2D getStationPosition() {
         return stationPosition;
     }
 
+    /** Returns the station slot assigned to the named agent. */
     public Vector2D getStationPosition(String agent) {
         if ("dispatcher".equals(agent)) {
             return stationPosition;
@@ -231,11 +250,13 @@ public class FireStationModelImpl extends Arena2DModelImpl {
         throw new IllegalArgumentException("No station slot for agent: " + agent);
     }
 
+    /** Checks whether a position is one of the station cells. */
     public boolean isStationPosition(Vector2D position) {
         return position.getX() == 0 && position.getY() >= 0 && position.getY() <= 2
                 && isPositionInside(position);
     }
 
+    /** Returns all station cells that fit within the grid. */
     public Set<Vector2D> getStationPositions() {
         Set<Vector2D> positions = new LinkedHashSet<>();
         for (int row = 0; row <= 2 && row < getHeight(); row++) {
@@ -244,6 +265,7 @@ public class FireStationModelImpl extends Arena2DModelImpl {
         return Collections.unmodifiableSet(positions);
     }
 
+    /** Selects a currently unoccupied, non-station position for a civilian. */
     public synchronized Vector2D getRandomCivilianPosition() {
         List<Vector2D> available = new ArrayList<>();
         for (int y = 0; y < getHeight(); y++) {

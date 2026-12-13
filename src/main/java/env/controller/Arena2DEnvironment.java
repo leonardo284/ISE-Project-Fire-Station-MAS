@@ -1,5 +1,11 @@
-package env;
+package env.controller;
 
+import env.model.Direction;
+import env.model.FireStationModelImpl;
+import env.model.Orientation;
+import env.model.Vector2D;
+import env.view.Arena2DGuiView;
+import env.view.Arena2DView;
 import jason.asSyntax.ASSyntax;
 import jason.asSyntax.ListTermImpl;
 import jason.asSyntax.Literal;
@@ -20,16 +26,15 @@ public class Arena2DEnvironment extends Environment {
 
     static Logger logger = Logger.getLogger(Arena2DEnvironment.class.getName());
 
-    // DICHIARIAMO IL MODELLO COME FireStationModelImpl (così riconosce i fuochi)
     private FireStationModelImpl model;
     private Arena2DView view;
 
+    /** Creates the fire-station model and displays its graphical view. */
     @Override
     public void init(final String[] args) {
         int w = args.length > 0 ? Integer.parseInt(args[0]) : 10;
         int h = args.length > 1 ? Integer.parseInt(args[1]) : 10;
 
-        // INIZIALIZZAZIONE DIRETTA SENZA CLASSE ANONIMA
         this.model = new FireStationModelImpl(w, h);
 
         Arena2DGuiView guiView = new Arena2DGuiView(model);
@@ -37,16 +42,19 @@ public class Arena2DEnvironment extends Environment {
         guiView.setVisible(true);
     }
 
+    /** Injects model and view instances for environment tests. */
     void initForTest(FireStationModelImpl model, Arena2DView view) {
         this.model = model;
         this.view = view;
         this.model.setActionDelayMillis(16);
     }
 
+    /** Refreshes the view after the model changes. */
     private void notifyModelChangedToView() {
         view.notifyModelChanged();
     }
 
+    /** Places a newly encountered agent in its role-specific starting position. */
     private void initializeAgentIfNeeded(String agentName) {
         if (!model.containsAgent(agentName)) {
             if (agentName.startsWith("firefighter") || "dispatcher".equals(agentName)) {
@@ -65,6 +73,7 @@ public class Arena2DEnvironment extends Environment {
         }
     }
 
+    /** Builds the percept set visible to the specified agent. */
     @Override
     public Collection<Literal> getPercepts(String agName) {
         initializeAgentIfNeeded(agName);
@@ -139,6 +148,7 @@ public class Arena2DEnvironment extends Environment {
         return percepts;
     }
 
+    /** Executes a Jason action and updates agents and the graphical view. */
     @Override
     public boolean executeAction(final String ag, final Structure action) {
         initializeAgentIfNeeded(ag);
@@ -243,10 +253,12 @@ public class Arena2DEnvironment extends Environment {
         return result;
     }
 
+    /** Notifies Jason that percepts may have changed for every known agent. */
     private void informAgentsOfPerceptChanges() {
         informAgsEnvironmentChanged(model.getAllAgents().toArray(new String[0]));
     }
 
+    /** Finds and performs one legal step along a shortest route to a destination. */
     private boolean moveTowards(String agent, Vector2D destination) {
         if (!model.isPositionInside(destination)) {
             return false;
@@ -298,6 +310,7 @@ public class Arena2DEnvironment extends Environment {
         return model.setAgentPose(agent, nextStep, orientation);
     }
 
+    /** Validates and performs one adjacent firefighter move toward a fire. */
     private boolean moveOneStep(String agent, Vector2D origin, Vector2D destination, Vector2D targetFire) {
         if (!agent.startsWith("firefighter")
                 || !model.getAgentPosition(agent).equals(origin)
@@ -312,6 +325,7 @@ public class Arena2DEnvironment extends Environment {
         return model.setAgentPose(agent, destination, orientationFor(destination.minus(origin)));
     }
 
+    /** Returns the orientation represented by a one-cell movement vector. */
     private Orientation orientationFor(Vector2D step) {
         for (Orientation orientation : Orientation.values()) {
             if (orientation.asVector().equals(step)) {

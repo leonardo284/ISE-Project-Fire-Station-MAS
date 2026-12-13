@@ -1,5 +1,8 @@
-package env;
+package env.view;
 
+import env.model.Arena2DModel;
+import env.model.FireStationModelImpl;
+import env.model.Vector2D;
 import javax.swing.*;
 import java.awt.*;
 import java.lang.reflect.InvocationTargetException;
@@ -13,10 +16,12 @@ public class Arena2DGuiView extends JFrame implements Arena2DView {
 
     private static final Random RAND = new Random();
 
+    /** Generates a moderately bright random agent color. */
     private static Color randomColor() {
         return new Color(RAND.nextInt(200), RAND.nextInt(200), RAND.nextInt(200));
     }
 
+    /** Creates a readable foreground color by inverting the supplied color. */
     private static Color negateColor(Color color) {
         return new Color(255 - color.getRed(), 255 - color.getGreen(), 255 - color.getBlue(), color.getAlpha());
     }
@@ -25,6 +30,7 @@ public class Arena2DGuiView extends JFrame implements Arena2DView {
     private final Map<Vector2D, JButton> buttonsGrid = new HashMap<>();
     private final Map<String, Color> agentColors = new HashMap<>();
 
+    /** Builds the simulation grid and action-speed controls. */
     public Arena2DGuiView(FireStationModelImpl model) {
         this.model = model;
 
@@ -60,14 +66,15 @@ public class Arena2DGuiView extends JFrame implements Arena2DView {
         setExtendedState(JFrame.MAXIMIZED_BOTH);
     }
 
+    /** Returns the stable color assigned to an agent. */
     private Color getColorForAgent(String agent) {
         if (!agentColors.containsKey(agent)) {
-            // Distinguiamo i colori in base al prefisso del nome dell'agente se vuoi
             agentColors.put(agent, randomColor());
         }
         return agentColors.get(agent);
     }
 
+    /** Formats the role and number shown for an agent. */
     private String getAgentCaption(String agent) {
         if (agent.startsWith("firefighter")) {
             return "firefighter " + agentNumber(agent, "firefighter");
@@ -78,18 +85,20 @@ public class Arena2DGuiView extends JFrame implements Arena2DView {
         return agent;
     }
 
+    /** Extracts an agent number, defaulting to one when no numeric suffix exists. */
     private String agentNumber(String agent, String type) {
         String suffix = agent.substring(type.length());
         return suffix.matches("\\d+") ? suffix : "1";
     }
 
+    /** Returns the model rendered by this view. */
     @Override
     public Arena2DModel getModel() {
         return model;
     }
 
+    /** Redraws station cells, fires, and agents from the current model state. */
     private void updateView() {
-        // 1. Reset di tutte le celle
         buttonsGrid.forEach((pos, b) -> {
             b.setText(" ");
             if (model.isStationPosition(pos)) {
@@ -103,7 +112,6 @@ public class Arena2DGuiView extends JFrame implements Arena2DView {
             b.setEnabled(true);
         });
 
-        // 2. Disegna i fuochi
         model.getFires().forEach(firePos -> {
             JButton b = buttonsGrid.get(firePos);
             if (b != null) {
@@ -152,6 +160,7 @@ public class Arena2DGuiView extends JFrame implements Arena2DView {
         repaint();
     }
 
+    /** Schedules a redraw on Swing's event-dispatch thread. */
     @Override
     public void notifyModelChanged() {
         try {
