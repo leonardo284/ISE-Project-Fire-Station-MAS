@@ -18,6 +18,7 @@ import static org.junit.Assert.assertTrue;
 
 public class PlanFireTest {
 
+    /** Checks that the action binds a valid plan ending at the requested fire. */
     @Test
     public void successfulExecutionUnifiesAPlanEndingAtTheTargetFire() throws Exception {
         plan_fire action = new plan_fire();
@@ -50,6 +51,7 @@ public class PlanFireTest {
         assertEquals(2, (int) ((NumberTerm) last.getTerm(1)).solve());
     }
 
+    /** Checks that no plan is produced when the target is unreachable. */
     @Test
     public void surroundedFireReturnsFalse() throws Exception {
         plan_fire action = new plan_fire();
@@ -68,17 +70,20 @@ public class PlanFireTest {
         assertFalse((Boolean) action.execute(null, unifier, arguments(100, occupied, planVariable)));
     }
 
+    /** Checks that malformed occupied-cell entries are rejected. */
     @Test(expected = IllegalArgumentException.class)
     public void occupiedListRejectsTermsOtherThanPositions() throws Exception {
         new plan_fire().execute(null, new Unifier(),
                 arguments(100, ASSyntax.parseList("[not_a_position]"), new VarTerm("Plan")));
     }
 
+    /** Checks that Jason's argument-count exception is used for invalid arity. */
     @Test(expected = JasonException.class)
     public void wrongArgumentCountUsesJasonArgumentException() throws Exception {
         new plan_fire().execute(null, new Unifier(), new Term[12]);
     }
 
+    /** Checks that an empty water tank requires refilling before extinguishing. */
     @Test
     public void planWithEmptyTankContainsRefillBeforeExtinguish() throws Exception {
         Unifier unifier = new Unifier();
@@ -106,10 +111,12 @@ public class PlanFireTest {
         assertTrue("Refill must precede extinguishing", refillIndex < plan.size() - 1);
     }
 
+    /** Creates planner arguments with the default start, target, base, and grid. */
     private static Term[] arguments(int water, ListTerm occupied, VarTerm plan) {
         return arguments(0, 0, water, 2, 2, 0, 0, 5, 5, occupied, plan);
     }
 
+    /** Creates the full ordered argument list expected by the internal action. */
     private static Term[] arguments(int startX, int startY, int water,
                                     int fireX, int fireY, int baseX, int baseY,
                                     int gridWidth, int gridHeight,

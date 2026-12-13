@@ -2,7 +2,7 @@ MAS fire_station {
 
     infrastructure: Centralised
 
-    environment: env.Arena2DEnvironment(10, 10)
+    environment: env.controller.Arena2DEnvironment(10, 10)
 
     agents:
         dispatcher dispatcher;

@@ -1,5 +1,7 @@
 package env;
 
+import env.model.StripsPlanner;
+import env.model.Vector2D;
 import org.junit.Test;
 
 import java.util.Collections;
@@ -17,6 +19,7 @@ public class StripsPlannerTest {
 
     private final StripsPlanner planner = new StripsPlanner();
 
+    /** Verifies that sufficient water yields direct moves followed by extinguishing. */
     @Test
     public void sufficientWaterProducesDirectMoveAndExtinguishPlan() {
         List<StripsPlanner.Action> plan = planner.plan(
@@ -27,6 +30,7 @@ public class StripsPlannerTest {
         assertTrue(plan.get(plan.size() - 1) instanceof StripsPlanner.Extinguish);
     }
 
+    /** Verifies that a refill is planned before extinguishing when needed. */
     @Test
     public void insufficientWaterPlansRefillBeforeExtinguishing() {
         int baseX = 0;
@@ -67,6 +71,7 @@ public class StripsPlannerTest {
         assertTrue(extinguished);
     }
 
+    /** Verifies that a blocked route to the fire produces no plan. */
     @Test
     public void plannerReturnsEmptyWhenFireCellCannotBeReached() {
         Set<Vector2D> blocked = new HashSet<>();
@@ -83,6 +88,7 @@ public class StripsPlannerTest {
         assertFalse(plan.isPresent());
     }
 
+    /** Verifies that the planner routes around other fire cells. */
     @Test
     public void plannerRoutesAroundOtherFireCells() {
         Vector2D otherFire = Vector2D.of(1, 0);
@@ -98,6 +104,7 @@ public class StripsPlannerTest {
                         && move.getToY() == otherFire.getY()));
     }
 
+    /** Verifies that a firefighter already at the fire only needs to extinguish it. */
     @Test
     public void fireUnderfootProducesOnlyExtinguish() {
         List<StripsPlanner.Action> plan = planner.plan(
@@ -108,6 +115,7 @@ public class StripsPlannerTest {
         assertTrue(plan.get(0) instanceof StripsPlanner.Extinguish);
     }
 
+    /** Verifies that an unobstructed route uses Chebyshev-distance movement steps. */
     @Test
     public void unobstructedMoveCountUsesChebyshevDistance() {
         int startX = 0;
@@ -124,6 +132,7 @@ public class StripsPlannerTest {
         assertEquals(distance + 1, plan.size());
     }
 
+    /** Verifies that water exactly equal to the extinguishing cost is sufficient. */
     @Test
     public void waterEqualToCostDoesNotRequireRefill() {
         List<StripsPlanner.Action> plan = planner.plan(
@@ -133,6 +142,7 @@ public class StripsPlannerTest {
         assertFalse(containsRefill(plan));
     }
 
+    /** Verifies that water below the extinguishing cost requires a refill. */
     @Test
     public void waterBelowCostRequiresRefill() {
         List<StripsPlanner.Action> plan = planner.plan(
@@ -142,6 +152,7 @@ public class StripsPlannerTest {
         assertTrue(containsRefill(plan));
     }
 
+    /** Verifies that a firefighter at base refills before leaving with low water. */
     @Test
     public void firefighterAtBaseRefillsBeforeLeavingWhenWaterIsLow() {
         List<StripsPlanner.Action> plan = planner.plan(
@@ -151,6 +162,7 @@ public class StripsPlannerTest {
         assertTrue(plan.get(0) instanceof StripsPlanner.Refill);
     }
 
+    /** Verifies refill location and continuity of movement after refilling. */
     @Test
     public void refillIsOnlyAtBaseAndMovesContinueFromPreviousDestination() {
         int baseX = 0;
@@ -179,6 +191,7 @@ public class StripsPlannerTest {
         assertTrue(sawRefill);
     }
 
+    /** Verifies blocked cells are avoided while start and target occupancy are ignored. */
     @Test
     public void blockedCellsAreAvoidedButStartAndFireOccupancyAreIgnored() {
         Vector2D start = Vector2D.of(0, 0);
@@ -199,6 +212,7 @@ public class StripsPlannerTest {
                         && move.getToY() == blocked.getY()));
     }
 
+    /** Verifies every planned move stays within the grid. */
     @Test
     public void plannedMovesStayWithinGrid() {
         int width = 4;
@@ -217,60 +231,70 @@ public class StripsPlannerTest {
         }
     }
 
+    /** Verifies an out-of-grid start is rejected. */
     @Test
     public void outOfGridStartReturnsEmpty() {
         assertFalse(planner.plan(-1, 0, 100, 1, 1, 0, 0, 3, 3, 100, 25,
                 Collections.emptySet()).isPresent());
     }
 
+    /** Verifies an out-of-grid fire is rejected. */
     @Test
     public void outOfGridFireReturnsEmpty() {
         assertFalse(planner.plan(0, 0, 100, 3, 1, 0, 0, 3, 3, 100, 25,
                 Collections.emptySet()).isPresent());
     }
 
+    /** Verifies an out-of-grid base is rejected. */
     @Test
     public void outOfGridBaseReturnsEmpty() {
         assertFalse(planner.plan(0, 0, 100, 1, 1, 3, 0, 3, 3, 100, 25,
                 Collections.emptySet()).isPresent());
     }
 
+    /** Verifies negative water values are rejected. */
     @Test
     public void negativeWaterReturnsEmpty() {
         assertFalse(planner.plan(0, 0, -1, 1, 1, 0, 0, 3, 3, 100, 25,
                 Collections.emptySet()).isPresent());
     }
 
+    /** Verifies water above tank capacity is rejected. */
     @Test
     public void waterAboveCapacityReturnsEmpty() {
         assertFalse(planner.plan(0, 0, 101, 1, 1, 0, 0, 3, 3, 100, 25,
                 Collections.emptySet()).isPresent());
     }
 
+    /** Verifies a non-positive tank capacity is rejected. */
     @Test
     public void nonPositiveCapacityReturnsEmpty() {
         assertFalse(planner.plan(0, 0, 0, 1, 1, 0, 0, 3, 3, 0, 25,
                 Collections.emptySet()).isPresent());
     }
 
+    /** Verifies a non-positive extinguishing cost is rejected. */
     @Test
     public void nonPositiveExtinguishCostReturnsEmpty() {
         assertFalse(planner.plan(0, 0, 100, 1, 1, 0, 0, 3, 3, 100, 0,
                 Collections.emptySet()).isPresent());
     }
 
+    /** Verifies a non-positive grid width is rejected. */
     @Test
     public void nonPositiveWidthReturnsEmpty() {
         assertFalse(planner.plan(0, 0, 100, 1, 1, 0, 0, 0, 3, 100, 25,
                 Collections.emptySet()).isPresent());
     }
 
+    /** Verifies a non-positive grid height is rejected. */
     @Test
     public void nonPositiveHeightReturnsEmpty() {
         assertFalse(planner.plan(0, 0, 100, 1, 1, 0, 0, 3, 0, 100, 25,
                 Collections.emptySet()).isPresent());
     }
 
+    /** Replays plans for fixed random scenarios to check their legality. */
     @Test
     public void fixedSeedRandomPlansReplayLegally() {
         Random random = new Random(2842026L);
@@ -308,6 +332,7 @@ public class StripsPlannerTest {
         assertTrue("Expected at least one reachable generated scenario", replayed > 0);
     }
 
+    /** Verifies a tank unable to hold the extinguishing cost cannot be planned. */
     @Test
     public void insufficientCapacityReturnsEmptyWithoutThrowing() {
         Optional<List<StripsPlanner.Action>> plan = planner.plan(
@@ -316,14 +341,17 @@ public class StripsPlannerTest {
         assertFalse(plan.isPresent());
     }
 
+    /** Counts movement actions in a planner result. */
     private static int countMoves(List<StripsPlanner.Action> plan) {
         return (int) plan.stream().filter(action -> action instanceof StripsPlanner.Move).count();
     }
 
+    /** Checks whether a planner result contains a refill action. */
     private static boolean containsRefill(List<StripsPlanner.Action> plan) {
         return plan.stream().anyMatch(action -> action instanceof StripsPlanner.Refill);
     }
 
+    /** Simulates each action and asserts that the resulting plan is executable. */
     private static void replayPlan(List<StripsPlanner.Action> plan, int startX, int startY, int initialWater,
                                    int fireX, int fireY, int baseX, int baseY, int width, int height,
                                    int capacity, int cost, Set<Vector2D> occupied) {

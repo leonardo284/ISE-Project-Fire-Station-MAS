@@ -1,5 +1,7 @@
+// Start patrolling and occasionally decide to report a nearby fire.
 !start.
 
+// Patrol by moving randomly, then sometimes attempt to report a fire.
 +!start <-
     !patrol.
 
@@ -16,6 +18,7 @@
     .wait(300);
     !patrol.
 
+// Choose a neighbouring grid cell and delegate the report action.
 +!report_fire : at(X,Y) & grid(W,H) <-
     .random(R);
     if (R < 0.25) {
@@ -56,12 +59,15 @@
         }
     }.
 
+// Report the selected position to the environment and notify the dispatcher.
 +!report_at(X,Y) <-
     report_fire(X,Y);
     .send(dispatcher, tell, fire_report(X,Y)).
 
+// Ignore a failed report attempt and continue the patrol.
 -!report_at(_,_) <-
     true.
 
+// A failed report goal has no further recovery action.
 -!report_fire <-
     true.
