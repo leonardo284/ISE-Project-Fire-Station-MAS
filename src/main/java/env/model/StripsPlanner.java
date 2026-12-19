@@ -95,20 +95,26 @@ public final class StripsPlanner {
     }
 
     private static final class State {
-        private final int x;
-        private final int y;
-        private final int water;
-        private final boolean firePresent;
+        private final Set<Fact> facts;
+        private final int hashCode;
 
-        /** Creates a search state from position, water, and fire status. */
-        private State(int x, int y, int water, boolean firePresent) {
-            this.x = x;
-            this.y = y;
-            this.water = water;
-            this.firePresent = firePresent;
+        /** Creates an immutable search state from its true facts. */
+        private State(Set<Fact> facts) {
+            this.facts = Collections.unmodifiableSet(new HashSet<>(facts));
+            this.hashCode = this.facts.hashCode();
         }
 
-        /** Compares search states by all planning-relevant fields. */
+        /** Returns the fact with the requested predicate. */
+        private Fact fact(String predicate) {
+            for (Fact fact : facts) {
+                if (fact.predicate.equals(predicate)) {
+                    return fact;
+                }
+            }
+            throw new IllegalStateException("State is missing fact: " + predicate);
+        }
+
+        /** Compares search states by their fact sets. */
         @Override
         public boolean equals(Object other) {
             if (this == other) {
@@ -118,18 +124,65 @@ public final class StripsPlanner {
                 return false;
             }
             State state = (State) other;
-            return x == state.x && y == state.y && water == state.water
-                    && firePresent == state.firePresent;
+            return facts.equals(state.facts);
         }
 
-        /** Computes a hash consistent with the search-state equality definition. */
+        /** Computes a hash consistent with fact-set equality. */
         @Override
         public int hashCode() {
-            int result = x;
-            result = 31 * result + y;
-            result = 31 * result + water;
-            result = 31 * result + (firePresent ? 1 : 0);
-            return result;
+            return hashCode;
+        }
+    }
+
+    private static final class Fact {
+        private final String predicate;
+        private final int[] arguments;
+        private final int hashCode;
+
+        /** Creates a fact from a predicate and its integer arguments. */
+        private Fact(String predicate, int... arguments) {
+            this.predicate = predicate;
+            this.arguments = arguments.clone();
+            this.hashCode = 31 * predicate.hashCode() + Arrays.hashCode(this.arguments);
+        }
+
+        private static Fact at(int x, int y) {
+            return new Fact("at", x, y);
+        }
+
+        private static Fact water(int amount) {
+            return new Fact("water", amount);
+        }
+
+        private static Fact firePresent() {
+            return new Fact("fire_present");
+        }
+
+        private static Fact fireExtinguished() {
+            return new Fact("fire_extinguished");
+        }
+
+        private int argument(int index) {
+            return arguments[index];
+        }
+
+        /** Compares facts by predicate and arguments. */
+        @Override
+        public boolean equals(Object other) {
+            if (this == other) {
+                return true;
+            }
+            if (!(other instanceof Fact)) {
+                return false;
+            }
+            Fact fact = (Fact) other;
+            return predicate.equals(fact.predicate) && Arrays.equals(arguments, fact.arguments);
+        }
+
+        /** Computes a hash consistent with fact equality. */
+        @Override
+        public int hashCode() {
+            return hashCode;
         }
     }
 
@@ -172,173 +225,99 @@ public final class StripsPlanner {
         }
     }
 
-    private abstract static class Operator {
-        private final String name;
-        private final Set<String> preconditions;
-        private final Set<String> addList;
-        private final Set<String> deleteList;
+    private static final class GroundOperator {
+        private final Action action;
+        private final Set<Fact> preconditions;
+        private final Set<Fact> addList;
+        private final Set<Fact> deleteList;
 
-        /** Stores the STRIPS facts and effects associated with an operator. */
-        private Operator(String name, String[] preconditions, String[] addList, String[] deleteList) {
-            this.name = name;
-            this.preconditions = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(preconditions)));
-            this.addList = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(addList)));
-            this.deleteList = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(deleteList)));
+        /** Stores an action and its grounded STRIPS facts and effects. */
+        private GroundOperator(Action action, Set<Fact> preconditions,
+                               Set<Fact> addList, Set<Fact> deleteList) {
+            this.action = action;
+            this.preconditions = Collections.unmodifiableSet(new HashSet<>(preconditions));
+            this.addList = Collections.unmodifiableSet(new HashSet<>(addList));
+            this.deleteList = Collections.unmodifiableSet(new HashSet<>(deleteList));
         }
 
-        /** Checks whether all operator preconditions hold in the current state. */
-        private boolean applicable(State state, Problem problem) {
-            return factsTrue(state, problem).containsAll(preconditions);
+        /** Checks whether all grounded preconditions are present in the state. */
+        private boolean applicable(State state) {
+            return state.facts.containsAll(preconditions);
         }
 
-        /** Returns the facts true for this operator in the given state. */
-        protected abstract Set<String> factsTrue(State state, Problem problem);
-
-        /** Applies this operator's effects after checking its preconditions. */
-        private State apply(State state, Problem problem) {
-            if (!applicable(state, problem)) {
-                throw new IllegalStateException("Operator is not applicable: " + name);
-            }
-            return applyEffects(state, problem);
-        }
-
-        /** Produces the state resulting from this operator's effects. */
-        protected abstract State applyEffects(State state, Problem problem);
-
-        /** Converts the state transition into an executable planner action. */
-        protected abstract Action toAction(State before, State after);
-    }
-
-    /**
-     * Move preconditions: destination is in bounds, adjacent and unoccupied.
-     * Effects: replace the current position with the destination position.
-     */
-    private static final class MoveOperator extends Operator {
-        private final int toX;
-        private final int toY;
-
-        /** Creates a move operator with the requested destination coordinates. */
-        private MoveOperator(int toX, int toY) {
-            super("move", new String[]{"at_current", "destination_inside", "destination_unoccupied", "adjacent"},
-                    new String[]{"at_destination"}, new String[]{"at_current"});
-            this.toX = toX;
-            this.toY = toY;
-        }
-
-        /** Determines the move operator's preconditions from the current state. */
-        @Override
-        protected Set<String> factsTrue(State state, Problem problem) {
-            Set<String> facts = new HashSet<>();
-            facts.add("at_current");
-            int dx = Math.abs(toX - state.x);
-            int dy = Math.abs(toY - state.y);
-            Vector2D destination = Vector2D.of(toX, toY);
-            if (inside(toX, toY, problem.width, problem.height)) {
-                facts.add("destination_inside");
-            }
-            if (!problem.blocked.contains(destination)) {
-                facts.add("destination_unoccupied");
-            }
-            if ((dx != 0 || dy != 0) && dx <= 1 && dy <= 1) {
-                facts.add("adjacent");
-            }
-            return facts;
-        }
-
-        /** Applies the move by updating the state coordinates. */
-        @Override
-        protected State applyEffects(State state, Problem problem) {
-            return new State(toX, toY, state.water, state.firePresent);
-        }
-
-        /** Creates the executable move corresponding to this transition. */
-        @Override
-        protected Action toAction(State before, State after) {
-            return new Move(before.x, before.y, after.x, after.y);
+        /** Applies the grounded STRIPS effects to produce the successor state. */
+        private State apply(State state) {
+            Set<Fact> successor = new HashSet<>(state.facts);
+            successor.removeAll(deleteList);
+            successor.addAll(addList);
+            return new State(successor);
         }
     }
 
     /**
-     * Refill preconditions: firefighter is at base and water is below capacity.
-     * Effects: water becomes capacity; position and fire state are unchanged.
+     * Move schema: pre {at(x,y)}, add {at(x2,y2)}, del {at(x,y)}.
+     * Grounds one valid, unblocked destination per orientation in enum order.
      */
-    private static final class RefillOperator extends Operator {
-        /** Creates a refill operator requiring the agent to be at base. */
-        private RefillOperator() {
-            super("refill", new String[]{"at_base", "water_below_capacity"},
-                    new String[]{"water_at_capacity"}, new String[]{"water_below_capacity"});
-        }
-
-        /** Determines whether refilling is possible in the current state. */
-        @Override
-        protected Set<String> factsTrue(State state, Problem problem) {
-            Set<String> facts = new HashSet<>();
-            if (state.x == problem.baseX && state.y == problem.baseY) {
-                facts.add("at_base");
+    private static final class MoveSchema {
+        private static List<GroundOperator> ground(State state, Problem problem) {
+            List<GroundOperator> operators = new ArrayList<>();
+            Fact current = state.fact("at");
+            int x = current.argument(0);
+            int y = current.argument(1);
+            for (Orientation direction : Orientation.values()) {
+                Vector2D destination = Vector2D.of(x, y).afterStep(1, direction);
+                int toX = destination.getX();
+                int toY = destination.getY();
+                if (!inside(toX, toY, problem.width, problem.height)
+                        || problem.blocked.contains(destination)) {
+                    continue;
+                }
+                Fact destinationFact = Fact.at(toX, toY);
+                operators.add(new GroundOperator(new Move(x, y, toX, toY),
+                        facts(current), facts(destinationFact), facts(current)));
             }
-            if (state.water < problem.waterCapacity) {
-                facts.add("water_below_capacity");
-            }
-            return facts;
-        }
-
-        /** Fills the water tank while preserving position and fire status. */
-        @Override
-        protected State applyEffects(State state, Problem problem) {
-            return new State(state.x, state.y, problem.waterCapacity, state.firePresent);
-        }
-
-        /** Creates the executable refill action for this transition. */
-        @Override
-        protected Action toAction(State before, State after) {
-            return new Refill();
+            return operators;
         }
     }
 
     /**
-     * Extinguish preconditions: firefighter is at the target, fire is present
-     * and water is at least the required amount. Effects: fire is removed and
-     * water is reduced by the extinguishing cost.
+     * Refill schema: pre {at(baseX,baseY), water(w)}, add {water(capacity)},
+     * del {water(w)} when w is below capacity.
      */
-    private static final class ExtinguishOperator extends Operator {
-        private final int fireX;
-        private final int fireY;
-
-        /** Creates an operator targeting the specified fire. */
-        private ExtinguishOperator(int fireX, int fireY) {
-            super("extinguish", new String[]{"at_fire", "fire_present", "water_sufficient"},
-                    new String[]{"fire_extinguished"}, new String[]{"fire_present"});
-            this.fireX = fireX;
-            this.fireY = fireY;
-        }
-
-        /** Determines whether the target fire can be extinguished now. */
-        @Override
-        protected Set<String> factsTrue(State state, Problem problem) {
-            Set<String> facts = new HashSet<>();
-            if (state.x == problem.fireX && state.y == problem.fireY) {
-                facts.add("at_fire");
+    private static final class RefillSchema {
+        private static List<GroundOperator> ground(State state, Problem problem) {
+            Fact currentWater = state.fact("water");
+            if (currentWater.argument(0) >= problem.waterCapacity) {
+                return Collections.emptyList();
             }
-            if (state.firePresent) {
-                facts.add("fire_present");
-            }
-            if (state.water >= problem.waterPerExtinguish) {
-                facts.add("water_sufficient");
-            }
-            return facts;
+            return Collections.singletonList(new GroundOperator(new Refill(),
+                    facts(Fact.at(problem.baseX, problem.baseY), currentWater),
+                    facts(Fact.water(problem.waterCapacity)), facts(currentWater)));
         }
+    }
 
-        /** Removes the fire and subtracts the required water from the state. */
-        @Override
-        protected State applyEffects(State state, Problem problem) {
-            return new State(state.x, state.y, state.water - problem.waterPerExtinguish, false);
+    /**
+     * Extinguish schema: pre {at(fireX,fireY), fire_present, water(w)},
+     * add {fire_extinguished, water(w-cost)}, del {fire_present, water(w)}
+     * when w is at least the extinguishing cost.
+     */
+    private static final class ExtinguishSchema {
+        private static List<GroundOperator> ground(State state, Problem problem) {
+            Fact currentWater = state.fact("water");
+            int water = currentWater.argument(0);
+            if (water < problem.waterPerExtinguish) {
+                return Collections.emptyList();
+            }
+            return Collections.singletonList(new GroundOperator(
+                    new Extinguish(problem.fireX, problem.fireY),
+                    facts(Fact.at(problem.fireX, problem.fireY), Fact.firePresent(), currentWater),
+                    facts(Fact.fireExtinguished(), Fact.water(water - problem.waterPerExtinguish)),
+                    facts(Fact.firePresent(), currentWater)));
         }
+    }
 
-        /** Creates the executable extinguish action for this transition. */
-        @Override
-        protected Action toAction(State before, State after) {
-            return new Extinguish(fireX, fireY);
-        }
+    private static Set<Fact> facts(Fact... facts) {
+        return new HashSet<>(Arrays.asList(facts));
     }
 
     /** Searches for a legal move, refill, and extinguish sequence for one fire. */
@@ -369,7 +348,7 @@ public final class StripsPlanner {
         blocked.remove(Vector2D.of(fireX, fireY));
         Problem problem = new Problem(fireX, fireY, baseX, baseY, width, height,
                 waterCapacity, waterPerExtinguish, blocked);
-        State initial = new State(startX, startY, water, true);
+        State initial = new State(facts(Fact.at(startX, startY), Fact.water(water), Fact.firePresent()));
         ArrayDeque<SearchNode> frontier = new ArrayDeque<>();
         Set<State> visited = new HashSet<>();
         frontier.addLast(new SearchNode(initial, null, null));
@@ -377,36 +356,26 @@ public final class StripsPlanner {
 
         while (!frontier.isEmpty()) {
             SearchNode current = frontier.removeFirst();
-            if (!current.state.firePresent) {
+            if (current.state.facts.contains(Fact.fireExtinguished())) {
                 return Optional.of(reconstructPlan(current));
             }
 
-            List<Operator> applicableOperators = applicableOperators(current.state, problem);
-            for (Operator operator : applicableOperators) {
-                if (!operator.applicable(current.state, problem)) {
+            List<GroundOperator> operators = new ArrayList<>();
+            operators.addAll(MoveSchema.ground(current.state, problem));
+            operators.addAll(RefillSchema.ground(current.state, problem));
+            operators.addAll(ExtinguishSchema.ground(current.state, problem));
+            for (GroundOperator operator : operators) {
+                if (!operator.applicable(current.state)) {
                     continue;
                 }
-                State next = operator.apply(current.state, problem);
+                State next = operator.apply(current.state);
                 if (visited.add(next)) {
-                    frontier.addLast(new SearchNode(next, current,
-                            operator.toAction(current.state, next)));
+                    frontier.addLast(new SearchNode(next, current, operator.action));
                 }
             }
         }
 
         return Optional.empty();
-    }
-
-    /** Creates the possible movement, refill, and extinguish operators. */
-    private static List<Operator> applicableOperators(State state, Problem problem) {
-        List<Operator> operators = new ArrayList<>();
-        for (Orientation direction : Orientation.values()) {
-            Vector2D destination = Vector2D.of(state.x, state.y).afterStep(1, direction);
-            operators.add(new MoveOperator(destination.getX(), destination.getY()));
-        }
-        operators.add(new RefillOperator());
-        operators.add(new ExtinguishOperator(problem.fireX, problem.fireY));
-        return operators;
     }
 
     /** Reconstructs the ordered action list by following predecessor nodes. */
